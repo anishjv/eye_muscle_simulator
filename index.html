@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Extraocular muscle simulator</title>
+<style>
+:root{
+  --page:#faf9f5;--text-primary:#1f1f1e;--text-secondary:#5f5e5a;--text-muted:#888780;
+  --border:rgba(0,0,0,.12);--border-strong:rgba(0,0,0,.3);--bg-neutral:#f1efe8;--surface-2:#fff;
+  --bg-accent:#e6f1fb;--text-accent:#0c447c;--border-accent:#378add;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --page:#262624;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-muted:#888780;
+    --border:rgba(255,255,255,.14);--border-strong:rgba(255,255,255,.3);--bg-neutral:#3a3a38;--surface-2:#30302e;
+    --bg-accent:#0c447c;--text-accent:#b5d4f4;--border-accent:#85b7eb;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--page);color:var(--text-primary);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.4}
+.wrap{max-width:980px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left))}
+h1{font-size:17px;font-weight:500;margin:4px 0 10px}
+.app{display:grid;gap:12px}
+@media (min-width:760px){.app{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}}
+canvas{display:block;width:100%;border-radius:12px;background:var(--surface-2);border:.5px solid var(--border);touch-action:none;cursor:grab;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+canvas:active{cursor:grabbing}
+.hint{font-size:12px;color:var(--text-muted);margin:6px 2px 0;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.b.sm{min-height:36px;padding:4px 12px;font-size:12px;flex:none}
+.panel{display:flex;flex-direction:column;gap:14px}
+.lbl{font-size:12px;color:var(--text-secondary);margin-bottom:6px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.b{font:inherit;font-size:13px;min-height:44px;padding:6px 6px;border:.5px solid var(--border-strong);border-radius:10px;background:var(--surface-2);color:var(--text-primary);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.b.on{background:var(--bg-accent);color:var(--text-accent);border-color:var(--border-accent)}
+.slide{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--text-secondary)}
+.slide input{flex:1;min-width:0;height:44px;margin:0;accent-color:var(--border-accent)}
+.slide .v{min-width:44px;text-align:right;color:var(--text-primary)}
+.tg{display:flex;gap:18px;flex-wrap:wrap}
+.tg label{display:flex;align-items:center;gap:8px;font-size:14px;min-height:36px;cursor:pointer}
+.tg input{width:20px;height:20px;margin:0;accent-color:var(--border-accent)}
+.rds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rd{padding:8px 10px;border-radius:10px;background:var(--bg-neutral);min-width:0}
+.rd .k{font-size:11px;color:var(--text-secondary)}
+.rd .v{font-size:14px;font-weight:500;line-height:1.25;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Extraocular muscle simulator</h1>
+<div class="app">
+  <div>
+    <div id="stage"><canvas id="cv" role="img" aria-label="3D model of the right eye and its extraocular muscles"></canvas></div>
+    <div class="hint"><span>Drag to rotate. Pinch or scroll to zoom.</span><button class="b sm" id="rv">Reset view</button></div>
+  </div>
+  <div class="panel">
+    <div class="slide"><span>Contraction</span><input type="range" id="sl" min="0" max="100" value="60" step="1" aria-label="Muscle contraction"><span class="v" id="sv">60%</span></div>
+    <div>
+      <div class="lbl">Muscle</div>
+      <div class="g3" id="mus">
+        <button class="b" data-m="SR">Superior rectus</button>
+        <button class="b" data-m="MR">Medial rectus</button>
+        <button class="b" data-m="SO">Superior oblique</button>
+        <button class="b on" data-m="IR">Inferior rectus</button>
+        <button class="b" data-m="LR">Lateral rectus</button>
+        <button class="b" data-m="IO">Inferior oblique</button>
+      </div>
+    </div>
+    <div class="tg">
+      <label><input type="checkbox" id="axis">Rotation axis</label>
+      <label><input type="checkbox" id="all">Show all muscles</label>
+    </div>
+    <div class="rds">
+      <div class="rd"><div class="k">Vertical</div><div class="v" id="r1">-</div></div>
+      <div class="rd"><div class="k">Rotation about visual axis</div><div class="v" id="r2">-</div></div>
+      <div class="rd"><div class="k">Horizontal</div><div class="v" id="r3">-</div></div>
+    </div>
+  </div>
+</div>
+</div>
+<script>
+(function(){
+var D=Math.PI/180,TAU=2*Math.PI;
+function dot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
+function cross(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];}
+function add(a,b){return [a[0]+b[0],a[1]+b[1],a[2]+b[2]];}
+function sc(a,s){return [a[0]*s,a[1]*s,a[2]*s];}
+function nrm(a){return Math.hypot(a[0],a[1],a[2]);}
+function unit(a){var n=nrm(a)||1;return [a[0]/n,a[1]/n,a[2]/n];}
+function matRot(k,th){var c=Math.cos(th),s=Math.sin(th),t=1-c,x=k[0],y=k[1],z=k[2];
+return [[t*x*x+c,t*x*y-s*z,t*x*z+s*y],[t*x*y+s*z,t*y*y+c,t*y*z-s*x],[t*x*z-s*y,t*y*z+s*x,t*z*z+c]];}
+function mmul(A,B){var C=[[0,0,0],[0,0,0],[0,0,0]],i,j,k;for(i=0;i<3;i++)for(j=0;j<3;j++)for(k=0;k<3;k++)C[i][j]+=A[i][k]*B[k][j];return C;}
+function mv(A,v){return [A[0][0]*v[0]+A[0][1]*v[1]+A[0][2]*v[2],A[1][0]*v[0]+A[1][1]*v[1]+A[1][2]*v[2],A[2][0]*v[0]+A[2][1]*v[1]+A[2][2]*v[2]];}
+var I3=[[1,0,0],[0,1,0],[0,0,1]];
+function sph(a,b){return [Math.sin(a*D)*Math.cos(b*D),Math.cos(a*D),Math.sin(a*D)*Math.sin(b*D)];}
+
+/* Coordinates: x = temporal, y = forward, z = up (patient's right eye); globe radius = 1 */
+var L=2.2,APEX=[-Math.sin(23*D)*L,-Math.cos(23*D)*L,0],TROCH=[-1.2,0.55,0.7],FLOOR=[-1.05,0.55,-0.8];
+var MU={
+MR:{p:[-0.84,0.54,0],o:APEX,max:40,so:0},
+LR:{p:[0.88,0.47,0],o:APEX,max:40,so:0},
+SR:{p:[0,0.47,0.88],o:APEX,max:30,so:0},
+IR:{p:[0,0.53,-0.85],o:APEX,max:30,so:0},
+SO:{p:[0.6,-0.35,0.72],o:TROCH,max:26,so:1},
+IO:{p:[0.62,-0.45,-0.64],o:FLOOR,max:26,so:0}
+};
+Object.keys(MU).forEach(function(k){MU[k].p=unit(MU[k].p);});
+var KEYS=['MR','LR','SR','IR','SO','IO'];
+
+/* Grid fixed to the globe */
+var GRID=[];(function(){var j,f;
+for(f=0;f<360;f+=30){var m=[];for(j=32;j<=140;j+=4)m.push([j,f]);GRID.push(m);}
+[45,60,75,90].forEach(function(p){var r=[];for(f=0;f<=360;f+=5)r.push([p,f]);GRID.push(r);});})();
+
+/* Contraction: rotate the globe about the instantaneous axis P x O (normal to the muscle plane) */
+function sim(m,c){var R=I3,N=40,th=c*m.max*D/N,i;
+for(i=0;i<N&&th>0;i++){var P=mv(R,m.p),k=cross(P,m.o);if(nrm(k)<1e-6)break;R=mmul(matRot(unit(k),th),R);}
+return {R:R,k:unit(cross(mv(R,m.p),m.o))};}
+function rotVec(R){var tr=R[0][0]+R[1][1]+R[2][2],a=Math.acos(Math.max(-1,Math.min(1,(tr-1)/2)));
+if(a<1e-6)return [0,0,0];var s=2*Math.sin(a);return [(R[2][1]-R[1][2])/s*a,(R[0][2]-R[2][0])/s*a,(R[1][0]-R[0][1])/s*a];}
+
+/* Muscle path from origin O to insertion P, hugging the globe where it touches it */
+function wrapPath(O,P){var d=nrm(O),e1=sc(O,1/d),n=cross(O,P),nn=nrm(n);if(nn<1e-6)return [O,P];
+n=sc(n,1/nn);var e2=cross(n,e1),php=Math.atan2(dot(P,e2),dot(P,e1)),tg=Math.acos(1/d);
+if(php<=tg)return [O,P];var pts=[O],steps=Math.ceil((php-tg)/(4*D)),i,a;
+for(i=0;i<=steps;i++){a=tg+(php-tg)*i/steps;pts.push(add(sc(e1,Math.cos(a)),sc(e2,Math.sin(a))));}
+return pts;}
+function dense(pts){var o=[pts[0]],i,j;for(i=1;i<pts.length;i++){var a=pts[i-1],b=pts[i],n=Math.max(1,Math.ceil(nrm([b[0]-a[0],b[1]-a[1],b[2]-a[2]])/0.08));
+for(j=1;j<=n;j++){var t=j/n;o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]);}}return o;}
+function hull(pts){pts=pts.slice().sort(function(a,b){return a[0]-b[0]||a[1]-b[1];});
+function cr(o,a,b){return (a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);}
+var lo=[],up=[],i;for(i=0;i<pts.length;i++){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],pts[i])<=0)lo.pop();lo.push(pts[i]);}
+for(i=pts.length-1;i>=0;i--){while(up.length>=2&&cr(up[up.length-2],up[up.length-1],pts[i])<=0)up.pop();up.push(pts[i]);}
+return lo.slice(0,-1).concat(up.slice(0,-1));}
+
+var $=function(i){return document.getElementById(i);};
+var cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage'),W=320,H=320,dpr=1;
+var HOME=[Math.PI+0.1,0.96,1.0],yaw=HOME[0],pit=HOME[1],zoom=HOME[2],tw=null,st={m:'IR',c:0.6,axis:false,all:false};
+function pal(){return matchMedia('(prefers-color-scheme: dark)').matches?
+{bg:'#30302e',globe:'#444441',edge:'#b4b2a9',grid:'#b4b2a9',txt:'#b4b2a9',iris:'#378ADD',pupil:'#0a1a2e',mus:'#F0997B',pas:'#888780',axis:'#5DCAA5',gaze:'#f1efe8'}:
+{bg:'#ffffff',globe:'#f1efe8',edge:'#5f5e5a',grid:'#888780',txt:'#5f5e5a',iris:'#85B7EB',pupil:'#042C53',mus:'#D85A30',pas:'#888780',axis:'#0F6E56',gaze:'#2c2c2a'};}
+
+function draw(){
+var P=pal();ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+var cam=[Math.sin(yaw)*Math.cos(pit),Math.cos(yaw)*Math.cos(pit),Math.sin(pit)];
+var up=[-Math.sin(yaw)*Math.sin(pit),-Math.cos(yaw)*Math.sin(pit),Math.cos(pit)];
+var rt=cross(up,cam),DC=8,S=Math.min(W,H)/2/2.0*zoom,F=S*DC,T0=[-0.1,-0.2,0],C=add(T0,sc(cam,DC));
+function pj(p){var v=[p[0]-C[0],p[1]-C[1],p[2]-C[2]],zc=-dot(v,cam);return [W/2+F*dot(v,rt)/zc,H/2-F*dot(v,up)/zc];}
+var dist=nrm(C),RPX=F/Math.sqrt(dist*dist-1);
+function facing(p){return dot(p,C)>1.02;}
+function hid(p){var d=[p[0]-C[0],p[1]-C[1],p[2]-C[2]],a=dot(d,d),b=2*dot(C,d),c=dot(C,C)-1,ds=b*b-4*a*c;if(ds<=0)return false;var t=(-b-Math.sqrt(ds))/(2*a);return t>0&&t<0.998;}
+function line(a,b,col,lw,al,dash){var s=pj(a),t=pj(b);ctx.beginPath();ctx.moveTo(s[0],s[1]);ctx.lineTo(t[0],t[1]);ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.globalAlpha=al;ctx.setLineDash(dash||[]);ctx.lineCap='round';ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;}
+function arrowHead(s,t,col,sz){var a=Math.atan2(t[1]-s[1],t[0]-s[0]);ctx.beginPath();ctx.moveTo(t[0],t[1]);
+ctx.lineTo(t[0]-sz*Math.cos(a-0.45),t[1]-sz*Math.sin(a-0.45));ctx.lineTo(t[0]-sz*Math.cos(a+0.45),t[1]-sz*Math.sin(a+0.45));ctx.closePath();ctx.fillStyle=col;ctx.fill();}
+function label(txt,p,dx,dy,al){var s=pj(p);ctx.font='12px system-ui,sans-serif';var tw=ctx.measureText(txt).width,x=s[0]+dx,y=s[1]+dy;if(dx<0)x=Math.max(tw+4,x);else x=Math.min(W-tw-4,x);y=Math.max(14,Math.min(H-6,y));ctx.textAlign=dx<0?'right':'left';ctx.lineWidth=3;ctx.strokeStyle=P.bg;ctx.globalAlpha=al;ctx.strokeText(txt,x,y);ctx.fillStyle=P.txt;ctx.fillText(txt,x,y);ctx.globalAlpha=1;}
+function strokePath(pts,col,lw,al){var runs=[],cur=null;
+dense(pts).forEach(function(p){var h=hid(p),s=pj(p);if(!cur||cur.h!==h){var prev=cur;cur={h:h,pts:[]};runs.push(cur);if(prev)cur.pts.push(prev.pts[prev.pts.length-1]);}cur.pts.push(s);});
+runs.forEach(function(r){ctx.beginPath();r.pts.forEach(function(s,i){if(i)ctx.lineTo(s[0],s[1]);else ctx.moveTo(s[0],s[1]);});
+ctx.setLineDash(r.h?[4,5]:[]);ctx.globalAlpha=r.h?al*0.5:al;ctx.lineWidth=r.h?Math.max(1.5,lw*0.6):lw;ctx.strokeStyle=col;ctx.lineCap=r.h?'butt':'round';ctx.lineJoin='round';ctx.stroke();});
+ctx.setLineDash([]);ctx.globalAlpha=1;}
+function path3(k,Pw){return k.so?{a:[APEX,TROCH],b:wrapPath(TROCH,Pw)}:{a:wrapPath(k.o,Pw),b:null};}
+
+var ms=MU[st.m],sm=sim(ms,st.c),R=sm.R,g=pj([0,0,0]),i;
+
+/* globe */
+ctx.beginPath();ctx.arc(g[0],g[1],RPX,0,TAU);ctx.fillStyle=P.globe;ctx.fill();ctx.lineWidth=1;ctx.strokeStyle=P.edge;ctx.stroke();
+ctx.beginPath();GRID.forEach(function(gr){var pen=false;gr.forEach(function(q){var p=mv(R,sph(q[0],q[1]));
+if(facing(p)){var s=pj(p);if(pen)ctx.lineTo(s[0],s[1]);else ctx.moveTo(s[0],s[1]);pen=true;}else pen=false;});});
+ctx.strokeStyle=P.grid;ctx.globalAlpha=0.5;ctx.lineWidth=0.8;ctx.stroke();ctx.globalAlpha=1;
+
+/* cornea, iris, pupil */
+var v=mv(R,[0,1,0]);
+function disc(psi,col,al){var pts=[],k,ghost=dot(v,C)<=1;if(ghost)al*=0.25;for(k=0;k<48;k++){var p=mv(R,sph(psi,k*7.5));if(ghost||dot(p,C)>1)pts.push(pj(p));}
+if(pts.length<3)return;ctx.beginPath();pts.forEach(function(s,j){if(j)ctx.lineTo(s[0],s[1]);else ctx.moveTo(s[0],s[1]);});ctx.closePath();ctx.fillStyle=col;ctx.globalAlpha=al;ctx.fill();ctx.globalAlpha=1;}
+if(dot(v,C)>0.3){var rp=[];for(i=0;i<48;i++)rp.push(pj(mv(R,sph(30,i*7.5))));
+var hp=hull(rp.concat([pj(sc(v,1.1))]));ctx.beginPath();hp.forEach(function(s,j){if(j)ctx.lineTo(s[0],s[1]);else ctx.moveTo(s[0],s[1]);});ctx.closePath();
+ctx.fillStyle=P.iris;ctx.globalAlpha=0.35;ctx.fill();ctx.globalAlpha=0.6;ctx.lineWidth=0.8;ctx.strokeStyle=P.iris;ctx.stroke();ctx.globalAlpha=1;}
+disc(30,P.iris,0.85);disc(11,P.pupil,1);
+
+/* 12 o'clock mark: ghost = where it started, solid = where it is now */
+function mark(rotated,col,lw,al,dash){var pen=false,j;ctx.beginPath();
+for(j=42;j<=74;j+=2){var q=sph(j,90);if(rotated)q=mv(R,q);if(facing(q)){var t=pj(q);if(pen)ctx.lineTo(t[0],t[1]);else ctx.moveTo(t[0],t[1]);pen=true;}else pen=false;}
+ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.globalAlpha=al;ctx.setLineDash(dash||[]);ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;}
+mark(false,P.mus,3,0.7,[3,4]);mark(true,P.mus,3.5,1);
+
+/* muscle plane (globe centre, origin, insertion) */
+var Pw=mv(R,ms.p);
+if(st.axis){var o3=ms.o,pa=pj([0,0,0]),pb=pj(o3),pc=pj(Pw);ctx.beginPath();ctx.moveTo(pa[0],pa[1]);ctx.lineTo(pb[0],pb[1]);ctx.lineTo(pc[0],pc[1]);ctx.closePath();
+ctx.fillStyle=P.axis;ctx.globalAlpha=0.1;ctx.fill();ctx.globalAlpha=0.35;ctx.lineWidth=0.8;ctx.strokeStyle=P.axis;ctx.stroke();ctx.globalAlpha=1;}
+
+/* muscles */
+if(st.all)KEYS.forEach(function(key){if(key===st.m)return;var k=MU[key],pw=mv(R,k.p),pp=path3(k,pw);strokePath(pp.a,P.pas,2,0.6);if(pp.b)strokePath(pp.b,P.pas,2,0.6);});
+var pp=path3(ms,Pw);strokePath(pp.a,P.mus,5+8*st.c,0.9);if(pp.b)strokePath(pp.b,P.mus,2.5,0.95);
+function dotAt(p,r,al){var s=pj(p);ctx.beginPath();ctx.arc(s[0],s[1],r,0,TAU);ctx.fillStyle=P.mus;ctx.globalAlpha=hid(p)?al*0.5:al;ctx.fill();ctx.globalAlpha=1;}
+dotAt(Pw,4,1);
+if(ms.so){dotAt(APEX,5,1);dotAt(TROCH,5,1);label('Orbital apex',APEX,8,-8,hid(APEX)?0.4:1);label('Trochlea',TROCH,-8,-8,hid(TROCH)?0.4:1);}
+else{dotAt(ms.o,5,1);label(st.m==='IO'?'Orbital floor':'Orbital apex',ms.o,8,-8,hid(ms.o)?0.4:1);}
+
+/* line of sight vs straight ahead */
+line([0,1.1,0],[0,1.95,0],P.gaze,1,0.35,[3,4]);
+var gB=sc(v,1.95);strokePath([sc(v,1.1),gB],P.gaze,1.8,0.9);if(!hid(gB))arrowHead(pj(sc(v,1.6)),pj(gB),P.gaze,7);if(!hid(gB))label('Gaze',gB,8,-6,1);
+
+/* rotation axis with a curved arrow showing the sense of rotation */
+if(st.axis){var k=sm.k,e1=unit(cross(k,Math.abs(k[2])<0.9?[0,0,1]:[1,0,0])),e2=cross(k,e1),e0=pj(sc(k,-1.45)),e3=pj(sc(k,1.45));
+strokePath([sc(k,-1.45),sc(k,1.45)],P.axis,1.8,0.95);if(!hid(sc(k,1.45)))arrowHead(pj(sc(k,1.2)),e3,P.axis,8);
+var arc=[],a;for(a=20;a<=290;a+=10)arc.push(pj(add(sc(k,1.15),add(sc(e1,0.45*Math.cos(a*D)),sc(e2,0.45*Math.sin(a*D))))));
+ctx.beginPath();arc.forEach(function(s,j){if(j)ctx.lineTo(s[0],s[1]);else ctx.moveTo(s[0],s[1]);});ctx.lineWidth=2;ctx.stroke();arrowHead(arc[arc.length-2],arc[arc.length-1],P.axis,8);
+ctx.font='12px system-ui,sans-serif';ctx.textAlign='left';ctx.lineWidth=3;ctx.strokeStyle=P.bg;ctx.strokeText('Axis',e3[0]+8,e3[1]+4);ctx.fillStyle=P.axis;ctx.fillText('Axis',e3[0]+8,e3[1]+4);}
+
+label('Nasal',[-1.8,0,0.1],-4,4,0.75);label('Temporal',[1.8,0,0.1],4,4,0.75);
+
+/* readouts: rotation vector of the globe, in degrees */
+var w=rotVec(R).map(function(x){return x/D;});
+function lab(x,pos,neg){var r=Math.round(Math.abs(x));return r<1?'0°':(x>0?pos:neg)+' '+r+'°';}
+$('r1').textContent=lab(w[0],'Elevation','Depression');
+$('r2').textContent=lab(w[1],'External rotation','Internal rotation');
+$('r3').textContent=lab(w[2],'Adduction','Abduction');
+}
+
+/* sizing */
+function size(){var w=Math.max(200,stage.clientWidth),wide=innerWidth>=760,h=Math.round(Math.min(w,Math.max(260,innerHeight*(wide?0.9:0.5))));
+dpr=Math.min(window.devicePixelRatio||1,3);cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);cv.style.height=h+'px';W=w;H=h;draw();}
+if(window.ResizeObserver)new ResizeObserver(size).observe(stage);
+addEventListener('resize',size);addEventListener('orientationchange',function(){setTimeout(size,200);});
+var mq=matchMedia('(prefers-color-scheme: dark)');if(mq.addEventListener)mq.addEventListener('change',draw);
+
+/* orbit and zoom: pointer events cover mouse, pen and touch (one finger orbits, two fingers pinch) */
+var ptrs={},np=0,pd=0;
+function pdist(){var k=Object.keys(ptrs),a=ptrs[k[0]],b=ptrs[k[1]];return Math.hypot(a.x-b.x,a.y-b.y);}
+cv.addEventListener('pointerdown',function(e){try{cv.setPointerCapture(e.pointerId);}catch(x){}ptrs[e.pointerId]={x:e.clientX,y:e.clientY};np=Object.keys(ptrs).length;if(np===2)pd=pdist();tw=null;});
+cv.addEventListener('pointermove',function(e){var p=ptrs[e.pointerId];if(!p)return;
+if(np===1){yaw+=(e.clientX-p.x)*0.009;pit=Math.max(-Math.PI/2,Math.min(Math.PI/2,pit+(e.clientY-p.y)*0.009));}
+p.x=e.clientX;p.y=e.clientY;
+if(np===2){var d=pdist();if(pd>0)zoom=Math.max(0.6,Math.min(2.6,zoom*d/pd));pd=d;}
+draw();});
+function up(e){delete ptrs[e.pointerId];np=Object.keys(ptrs).length;if(np===2)pd=pdist();}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',function(e){e.preventDefault();zoom=Math.max(0.6,Math.min(2.6,zoom*Math.exp(-e.deltaY*0.0015)));draw();},{passive:false});
+
+/* view presets */
+function loop(now){if(tw){var go=tw(now);if(go)requestAnimationFrame(loop);else tw=null;}}
+function goView(ty,tp,tz){var y0=yaw,p0=pit,z0=zoom,a=((ty-y0+Math.PI)%TAU+TAU)%TAU,dy=a-Math.PI,t0=performance.now();
+tw=function(now){var t=Math.min(1,(now-t0)/450),e=t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2;yaw=y0+dy*e;pit=p0+(tp-p0)*e;zoom=z0+(tz-z0)*e;draw();return t<1;};requestAnimationFrame(loop);}
+$('rv').addEventListener('click',function(){goView(HOME[0],HOME[1],HOME[2]);});
+
+/* controls */
+document.querySelectorAll('#mus .b').forEach(function(b){b.addEventListener('click',function(){
+document.querySelectorAll('#mus .b').forEach(function(x){x.classList.remove('on');});b.classList.add('on');st.m=b.dataset.m;draw();});});
+$('sl').addEventListener('input',function(){st.c=this.value/100;$('sv').textContent=this.value+'%';draw();});
+$('axis').addEventListener('change',function(){st.axis=this.checked;draw();});
+$('all').addEventListener('change',function(){st.all=this.checked;draw();});
+size();
+})();
+</script>
+</body>
+</html>
